@@ -57,6 +57,9 @@ export default class MobileConfig extends BaseModel {
   @typedColumn({ type: "boolean", hasDefault: true })
   declare killswitchOfDoomAndDespair: boolean;
 
+  @typedColumn.dateTime({ optional: true })
+  declare solvroBoardTermEndsAt: DateTime | null;
+
   @typedColumn.dateTime({ autoCreate: true })
   declare createdAt: DateTime;
 
