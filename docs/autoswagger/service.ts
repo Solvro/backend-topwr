@@ -8,6 +8,7 @@ import { AutogenCacheEntry } from "#utils/model_autogen";
 
 import { getExistingModels } from "./get_existing_models.js";
 import { swaggerRegistry } from "./registry.js";
+import type { SwaggerOperation } from "./registry.js";
 
 export class AutoSwaggerService {
   private specTemplate = {
@@ -49,67 +50,31 @@ export class AutoSwaggerService {
       this.specTemplate.components.schemas[`${model.name}Response`] =
         createSchema;
     }
+
+    Object.assign(
+      this.specTemplate.components.schemas,
+      swaggerRegistry.schemas,
+    );
   }
 
   private generatePaths() {
     const paths: Record<string, Record<string, unknown>> = {};
 
     for (const operation of swaggerRegistry.operations) {
-      const responses: Record<string, unknown> = {};
-
-      if (operation.responseSchema === undefined) {
-        responses["204"] = { description: "No content" };
-      } else {
-        responses["200"] = {
-          description: "Successful response",
-          content: {
-            "application/json": {
-              schema:
-                operation.responseIsArray === true
-                  ? {
-                      type: "array",
-                      items: {
-                        $ref: `#/components/schemas/${operation.responseSchema}`,
-                      },
-                    }
-                  : {
-                      $ref: `#/components/schemas/${operation.responseSchema}`,
-                    },
-            },
-          },
-        };
-      }
-
       const openApiOperation: Record<string, unknown> = {
         operationId: operation.operationId,
         tags: [operation.tag ?? operation.operationId.split(".")[0]],
-        responses,
+        responses: this.generateResponses(operation),
       };
 
-      const pathParameters = [
-        ...operation.path.matchAll(/:([A-Za-z0-9_]+)|\{([^}]+)\}/g),
-      ].map((match) => match[1] || match[2]);
-
-      if (pathParameters.length > 0) {
-        openApiOperation.parameters = pathParameters.map((param) => ({
-          name: param,
-          in: "path",
-          required: true,
-          schema: { type: "string" },
-        }));
+      const parameters = this.generateParameters(operation);
+      if (parameters.length > 0) {
+        openApiOperation.parameters = parameters;
       }
 
-      if (operation.requestSchema !== undefined) {
-        openApiOperation.requestBody = {
-          required: true,
-          content: {
-            "application/json": {
-              schema: {
-                $ref: `#/components/schemas/${operation.requestSchema}`,
-              },
-            },
-          },
-        };
+      const requestBody = this.generateRequestBody(operation);
+      if (requestBody !== undefined) {
+        openApiOperation.requestBody = requestBody;
       }
 
       const openApiPath = operation.path.replace(/:([a-zA-Z0-9_]+)/g, "{$1}");
@@ -121,6 +86,91 @@ export class AutoSwaggerService {
     return paths;
   }
 
+  private generateResponses(operation: SwaggerOperation) {
+    const status =
+      operation.responseStatus ??
+      (operation.responseSchema === undefined ? 204 : 200);
+    const response: Record<string, unknown> = {
+      description: status === 204 ? "No content" : "Successful response",
+    };
+
+    if (operation.responseSchema !== undefined) {
+      const schema =
+        operation.responseIsArray === true
+          ? {
+              type: "array",
+              items: {
+                $ref: `#/components/schemas/${operation.responseSchema}`,
+              },
+            }
+          : { $ref: `#/components/schemas/${operation.responseSchema}` };
+
+      response.content = { "application/json": { schema } };
+    }
+
+    return { [String(status)]: response };
+  }
+
+  private generateParameters(operation: SwaggerOperation) {
+    const pathParameters = [
+      ...operation.path.matchAll(/:([A-Za-z0-9_]+)|\{([^}]+)\}/g),
+    ].map((match) => match[1] || match[2]);
+    const parameters: Record<string, unknown>[] = pathParameters.map(
+      (name) => ({
+        name,
+        in: "path",
+        required: true,
+        schema: { type: "string" },
+      }),
+    );
+
+    if (operation.querySchema === undefined) {
+      return parameters;
+    }
+
+    const querySchema = swaggerRegistry.getSchema(operation.querySchema);
+    if (querySchema === undefined) {
+      throw new Error(
+        `Query schema '${operation.querySchema}' is not registered`,
+      );
+    }
+
+    const required = new Set(querySchema.required ?? []);
+
+    for (const [name, schema] of Object.entries(querySchema.properties ?? {})) {
+      if (typeof schema !== "boolean") {
+        parameters.push({
+          name,
+          in: "query",
+          required: required.has(name),
+          schema,
+        });
+      }
+    }
+
+    return parameters;
+  }
+
+  private generateRequestBody(operation: SwaggerOperation) {
+    if (
+      operation.requestSchema === undefined &&
+      operation.requestBodyContent === undefined
+    ) {
+      return undefined;
+    }
+
+    return {
+      required: operation.requestBodyRequired ?? true,
+      content: operation.requestBodyContent ?? {
+        "application/json": {
+          schema: {
+            $ref: `#/components/schemas/${operation.requestSchema}`,
+          },
+        },
+      },
+    };
+  }
+
   private applyColumnMetadata(model: LucidModel, schema: JSONSchema7) {
     const properties = schema.properties;
 
@@ -130,6 +180,10 @@ export class AutoSwaggerService {
 
     for (const [name, rawField] of model.$columnsDefinitions.entries()) {
       if (!validateColumnDef(rawField)) {
+        continue;
+      }
+
+      if (!Object.hasOwn(properties, name)) {
         continue;
       }
 

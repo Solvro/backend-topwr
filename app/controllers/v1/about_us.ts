@@ -6,9 +6,23 @@ import { aboutUsLinkTypeOrder, compareLinkTypes } from "#enums/link_type";
 import AboutUsGeneral from "#models/about_us_general";
 import AboutUsGeneralLink from "#models/about_us_general_link";
 
+import { registerSwaggerOperation } from "../../../docs/autoswagger/registry.js";
+import type { SwaggerRouteContext } from "../../../docs/autoswagger/registry.js";
+
 export default class AboutUsController extends BaseController {
-  $configureRoutes(controller: LazyImport<Constructor<AboutUsController>>) {
+  $configureRoutes(
+    controller: LazyImport<Constructor<AboutUsController>>,
+    _configurationOptions?: unknown,
+    swaggerContext?: SwaggerRouteContext,
+  ) {
     router.get("/", [controller, "show"]).as("show");
+    registerSwaggerOperation(swaggerContext, {
+      method: "get",
+      path: "/",
+      operationId: "AboutUs.show",
+      tag: "AboutUs",
+      responseStatus: 200,
+    });
   }
 
   async show() {

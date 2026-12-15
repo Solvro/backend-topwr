@@ -17,6 +17,12 @@ import FilesService from "#services/files_service";
 import { middleware } from "#start/kernel";
 import { uploadLimiter } from "#start/limiter";
 
+import {
+  registerSwaggerOperation,
+  registerSwaggerSchema,
+} from "../../../docs/autoswagger/registry.js";
+import type { SwaggerRouteContext } from "../../../docs/autoswagger/registry.js";
+
 const getValidator = vine.compile(
   vine.object({
     params: vine.object({
@@ -36,9 +42,62 @@ const directUploadValidator = vine.compile(
 );
 
 export default class FilesController extends BaseController {
-  $configureRoutes(controller: LazyImport<Constructor<FilesController>>) {
+  $configureRoutes(
+    controller: LazyImport<Constructor<FilesController>>,
+    _configurationOptions?: unknown,
+    swaggerContext?: SwaggerRouteContext,
+  ) {
+    const uploadQuerySchema = directUploadValidator.toJSONSchema();
+    uploadQuerySchema.required = [];
+    const extensionProperty = uploadQuerySchema.properties?.ext;
+    if (
+      extensionProperty !== undefined &&
+      typeof extensionProperty !== "boolean"
+    ) {
+      extensionProperty.description =
+        "Required for raw stream uploads; multipart uploads infer the extension from the file.";
+    }
+
+    registerSwaggerSchema("FilesUploadQuery", uploadQuerySchema);
+
     router.get("/:key", [controller, "get"]).as("show");
     router.post("/", [controller, "post"]).as("upload").use(middleware.auth());
+
+    registerSwaggerOperation(swaggerContext, {
+      method: "get",
+      path: "/:key",
+      operationId: "Files.get",
+      tag: "Files",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "post",
+      path: "/",
+      operationId: "Files.upload",
+      tag: "Files",
+      responseStatus: 201,
+      querySchema: "FilesUploadQuery",
+      requestBodyContent: {
+        "multipart/form-data": {
+          schema: {
+            type: "object",
+            required: ["file"],
+            properties: {
+              file: {
+                type: "string",
+                format: "binary",
+              },
+            },
+          },
+        },
+        "application/octet-stream": {
+          schema: {
+            type: "string",
+            format: "binary",
+          },
+        },
+      },
+    });
   }
 
   async post({ request, response, auth }: HttpContext) {

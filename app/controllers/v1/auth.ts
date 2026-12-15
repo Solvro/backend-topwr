@@ -28,12 +28,44 @@ import { emailValidator } from "#validators/email";
 import { newPasswordValidator } from "#validators/password";
 import { resetPasswordTokenValidator } from "#validators/reset_password_token";
 
+import {
+  registerSwaggerOperation,
+  registerSwaggerSchema,
+} from "../../../docs/autoswagger/registry.js";
+import type { SwaggerRouteContext } from "../../../docs/autoswagger/registry.js";
+
 const allAccountsParamSchema = vine.object({
   all: vine.boolean().optional(),
 });
 
 export default class AuthController extends BaseController {
-  $configureRoutes(controller: LazyImport<Constructor<AuthController>>) {
+  $configureRoutes(
+    controller: LazyImport<Constructor<AuthController>>,
+    _configurationOptions?: unknown,
+    swaggerContext?: SwaggerRouteContext,
+  ) {
+    registerSwaggerSchema("AuthLoginRequest", loginValidator.toJSONSchema());
+    registerSwaggerSchema(
+      "AuthRefreshRequest",
+      refreshTokenValidator.toJSONSchema(),
+    );
+    registerSwaggerSchema(
+      "AuthLogoutQuery",
+      allAccountsParamSchema.toJSONSchema(),
+    );
+    registerSwaggerSchema(
+      "AuthForgotPasswordRequest",
+      emailValidator.toJSONSchema(),
+    );
+    registerSwaggerSchema(
+      "AuthResetPasswordRequest",
+      newPasswordValidator.toJSONSchema(),
+    );
+    registerSwaggerSchema(
+      "AuthChangePasswordRequest",
+      changePasswordValidator(new User()).toJSONSchema(),
+    );
+
     router
       .group(() => {
         router.post("/login", [controller, "login"]).as("login");
@@ -60,6 +92,64 @@ export default class AuthController extends BaseController {
           .as("changePassword");
       })
       .use(middleware.sensitive());
+
+    registerSwaggerOperation(swaggerContext, {
+      method: "post",
+      path: "/login",
+      operationId: "Auth.login",
+      tag: "Auth",
+      requestSchema: "AuthLoginRequest",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "post",
+      path: "/refresh",
+      operationId: "Auth.refresh",
+      tag: "Auth",
+      requestSchema: "AuthRefreshRequest",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "post",
+      path: "/logout",
+      operationId: "Auth.logout",
+      tag: "Auth",
+      requestSchema: "AuthRefreshRequest",
+      requestBodyRequired: false,
+      querySchema: "AuthLogoutQuery",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "get",
+      path: "/me",
+      operationId: "Auth.me",
+      tag: "Auth",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "post",
+      path: "/reset_password",
+      operationId: "Auth.forgotPassword",
+      tag: "Auth",
+      requestSchema: "AuthForgotPasswordRequest",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "put",
+      path: "/reset_password/:token",
+      operationId: "Auth.resetPassword",
+      tag: "Auth",
+      requestSchema: "AuthResetPasswordRequest",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "post",
+      path: "/change_password",
+      operationId: "Auth.changePassword",
+      tag: "Auth",
+      requestSchema: "AuthChangePasswordRequest",
+      responseStatus: 200,
+    });
   }
 
   async login({ request, auth }: HttpContext): Promise<JwtTokenResponse> {

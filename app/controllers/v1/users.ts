@@ -11,6 +11,11 @@ import {
   InternalServerException,
 } from "#exceptions/http_exceptions";
 
+import {
+  registerSwaggerOperation,
+  registerSwaggerSchema,
+} from "../../../docs/autoswagger/registry.js";
+import type { SwaggerRouteContext } from "../../../docs/autoswagger/registry.js";
 import BaseController from "../base_controller.js";
 
 //should check if email is unique and more conditions on password
@@ -46,12 +51,68 @@ const userIdParamValidator = vine.compile(
 );
 
 export default class UsersController extends BaseController {
-  $configureRoutes(controller: LazyImport<Constructor<UsersController>>) {
+  $configureRoutes(
+    controller: LazyImport<Constructor<UsersController>>,
+    _configurationOptions?: unknown,
+    swaggerContext?: SwaggerRouteContext,
+  ) {
+    registerSwaggerSchema(
+      "UsersPaginationQuery",
+      paginationValidator.toJSONSchema(),
+    );
+    registerSwaggerSchema(
+      "UsersCreateRequest",
+      createUserValidator.toJSONSchema(),
+    );
+    registerSwaggerSchema(
+      "UsersUpdateRequest",
+      updateUserValidator.toJSONSchema(),
+    );
+
     router.get("/", [controller, "findAll"]).as("users.list");
     router.get("/:id", [controller, "findOne"]).as("users.show");
     router.delete("/:id", [controller, "delete"]).as("users.delete");
     router.patch("/:id", [controller, "update"]).as("users.update");
     router.post("/", [controller, "create"]).as("users.create");
+
+    registerSwaggerOperation(swaggerContext, {
+      method: "get",
+      path: "/",
+      operationId: "Users.list",
+      tag: "Users",
+      querySchema: "UsersPaginationQuery",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "get",
+      path: "/:id",
+      operationId: "Users.show",
+      tag: "Users",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "delete",
+      path: "/:id",
+      operationId: "Users.delete",
+      tag: "Users",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "patch",
+      path: "/:id",
+      operationId: "Users.update",
+      tag: "Users",
+      requestSchema: "UsersUpdateRequest",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "post",
+      path: "/",
+      operationId: "Users.create",
+      tag: "Users",
+      requestSchema: "UsersCreateRequest",
+      responseStatus: 200,
+    });
   }
 
   async findAll({ request, auth }: HttpContext) {

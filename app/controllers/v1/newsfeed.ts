@@ -10,6 +10,12 @@ import NewsfeedService, {
   NEWSFEED_LANGAUGES,
 } from "#services/newsfeed_service";
 
+import {
+  registerSwaggerOperation,
+  registerSwaggerSchema,
+} from "../../../docs/autoswagger/registry.js";
+import type { SwaggerRouteContext } from "../../../docs/autoswagger/registry.js";
+
 const validator = vine.compile(
   vine.object({
     completeOnly: vine.boolean().optional(),
@@ -18,9 +24,31 @@ const validator = vine.compile(
 );
 
 export default class NewsfeedController extends BaseController {
-  $configureRoutes(controller: LazyImport<Constructor<NewsfeedController>>) {
+  $configureRoutes(
+    controller: LazyImport<Constructor<NewsfeedController>>,
+    _configurationOptions?: unknown,
+    swaggerContext?: SwaggerRouteContext,
+  ) {
+    registerSwaggerSchema("NewsfeedLatestQuery", validator.toJSONSchema());
+
     router.get("/latest", [controller, "latest"]).as("latest");
     router.get("/stats", [controller, "stats"]).as("stats");
+
+    registerSwaggerOperation(swaggerContext, {
+      method: "get",
+      path: "/latest",
+      operationId: "Newsfeed.latest",
+      tag: "Newsfeed",
+      querySchema: "NewsfeedLatestQuery",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "get",
+      path: "/stats",
+      operationId: "Newsfeed.stats",
+      tag: "Newsfeed",
+      responseStatus: 200,
+    });
   }
 
   /**

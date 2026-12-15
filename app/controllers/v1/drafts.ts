@@ -21,12 +21,19 @@ import AutoCrudController from "#controllers/auto_crud_controller";
 import type {
   ControllerAction,
   HookContext,
+  RouteConfigurationOptions,
   Scopes,
 } from "#controllers/auto_crud_controller";
 import BaseController from "#controllers/base_controller";
 import { ForbiddenException } from "#exceptions/http_exceptions";
 import GuideArticleDraft from "#models/guide_article_draft";
 import StudentOrganizationDraft from "#models/student_organization_draft";
+
+import {
+  registerSwaggerOperation,
+  registerSwaggerSchema,
+} from "../../../docs/autoswagger/registry.js";
+import type { SwaggerRouteContext } from "../../../docs/autoswagger/registry.js";
 
 type ResourceType = "organization_draft" | "article_draft";
 
@@ -42,8 +49,25 @@ const listDraftsValidator = vine.compile(
 );
 
 export default class DraftsController extends BaseController {
-  $configureRoutes(controller: LazyImport<Constructor<DraftsController>>) {
+  $configureRoutes(
+    controller: LazyImport<Constructor<DraftsController>>,
+    _configurationOptions?: unknown,
+    swaggerContext?: SwaggerRouteContext,
+  ) {
+    registerSwaggerSchema(
+      "DraftsListQuery",
+      listDraftsValidator.toJSONSchema(),
+    );
+
     router.get("/", [controller, "index"]).as("index");
+    registerSwaggerOperation(swaggerContext, {
+      method: "get",
+      path: "/",
+      operationId: "Drafts.index",
+      tag: "Drafts",
+      querySchema: "DraftsListQuery",
+      responseStatus: 200,
+    });
   }
 
   private async ensureAuthenticated(auth: HttpContext["auth"]) {
@@ -333,9 +357,18 @@ export abstract class GenericDraftController<
         GenericDraftController<Approved, Draft, ApprovedInstance, DraftInstance>
       >
     >,
+    configurationOptions?: RouteConfigurationOptions,
+    swaggerContext?: SwaggerRouteContext,
   ) {
-    super.$configureRoutes(controller);
+    super.$configureRoutes(controller, configurationOptions, swaggerContext);
     router.post("/:id/approve", [controller, "approve"]).as("approve");
+    registerSwaggerOperation(swaggerContext, {
+      method: "post",
+      path: "/:id/approve",
+      operationId: `${this.model.name}.approve`,
+      tag: this.model.name,
+      responseStatus: 200,
+    });
   }
 
   async approve({ request, auth }: HttpContext) {

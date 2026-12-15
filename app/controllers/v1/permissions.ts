@@ -12,6 +12,12 @@ import StudentOrganization from "#models/student_organization";
 import StudentOrganizationDraft from "#models/student_organization_draft";
 import User from "#models/user";
 
+import {
+  registerSwaggerOperation,
+  registerSwaggerSchema,
+} from "../../../docs/autoswagger/registry.js";
+import type { SwaggerRouteContext } from "../../../docs/autoswagger/registry.js";
+
 const resourceRegistry = {
   student_organization_drafts: StudentOrganizationDraft,
   guide_article_drafts: GuideArticleDraft,
@@ -60,12 +66,70 @@ const listPermissionsValidator = vine.compile(
 );
 
 export default class PermissionsController extends BaseController {
-  $configureRoutes(controller: LazyImport<Constructor<PermissionsController>>) {
+  $configureRoutes(
+    controller: LazyImport<Constructor<PermissionsController>>,
+    _configurationOptions?: unknown,
+    swaggerContext?: SwaggerRouteContext,
+  ) {
+    registerSwaggerSchema(
+      "PermissionsChangeRequest",
+      permissionChangeValidator.toJSONSchema(),
+    );
+    registerSwaggerSchema(
+      "PermissionsListQuery",
+      listPermissionsValidator.toJSONSchema(),
+    );
+    registerSwaggerSchema(
+      "PermissionsRoleChangeRequest",
+      roleChangeValidator.toJSONSchema(),
+    );
+
     router.post("/allow", [controller, "allow"]).as("allow");
     router.post("/revoke", [controller, "revoke"]).as("revoke");
     router.get("/list", [controller, "listUserPermissions"]).as("list");
     router.post("/roles/assign", [controller, "assignRoles"]).as("assignRoles");
     router.post("/roles/revoke", [controller, "revokeRoles"]).as("revokeRoles");
+
+    registerSwaggerOperation(swaggerContext, {
+      method: "post",
+      path: "/allow",
+      operationId: "Permissions.allow",
+      tag: "Permissions",
+      requestSchema: "PermissionsChangeRequest",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "post",
+      path: "/revoke",
+      operationId: "Permissions.revoke",
+      tag: "Permissions",
+      requestSchema: "PermissionsChangeRequest",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "get",
+      path: "/list",
+      operationId: "Permissions.list",
+      tag: "Permissions",
+      querySchema: "PermissionsListQuery",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "post",
+      path: "/roles/assign",
+      operationId: "Permissions.assignRoles",
+      tag: "Permissions",
+      requestSchema: "PermissionsRoleChangeRequest",
+      responseStatus: 200,
+    });
+    registerSwaggerOperation(swaggerContext, {
+      method: "post",
+      path: "/roles/revoke",
+      operationId: "Permissions.revokeRoles",
+      tag: "Permissions",
+      requestSchema: "PermissionsRoleChangeRequest",
+      responseStatus: 200,
+    });
   }
 
   async allow({ request, auth }: HttpContext) {
