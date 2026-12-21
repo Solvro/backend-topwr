@@ -16,6 +16,24 @@ jobs:
   sonarqube:
     name: SonarQube Scan
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:13
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_DATABASE: postgres
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -24,13 +42,29 @@ jobs:
           fetch-depth: 0
 
       - name: Setup node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: "npm"
+
+      - name: Update npm
+        run: npm i -g npm
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Set up AdonisJS environment
+        run: |
+          cp .env.example .env
+          node ace generate:key
+
+      - name: Run migrations
+        run: node ace migration:run
+
+      - name: Run tests with coverage
+        run: |
+          npx --yes c8 --reporter=lcov --reporter=text node ace test
+          sed -i "s|SF:${GITHUB_WORKSPACE}/|SF:|g" coverage/lcov.info
 
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@v4
@@ -41,4 +75,5 @@ jobs:
           args: >
             -Dsonar.projectKey=Solvro_backend-topwr_d461624d-cfc2-457a-92ef-1f521e77f04d
             -Dsonar.sources=.
-            -Dsonar.exclusions=**/node_modules/**,**/build/**,**/dist/**,**/tests/**
+            -Dsonar.exclusions=**/node_modules/**,**/build/**,**/dist/**,**/tests/**,**/coverage/**
+            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
